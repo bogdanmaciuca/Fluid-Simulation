@@ -34,4 +34,5 @@ private:
 
     ivec3 m_clipmap_size = vec3(48, 28, 48);
     float m_voxel_world_size = 0.25f;
+    ivec3 m_allocated_size = ivec3(0);
 };

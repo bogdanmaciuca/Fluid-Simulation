@@ -87,6 +87,21 @@ std::optional<Voxelizer> Voxelizer::Create(AssetManager& asset_manager, SDL_GPUT
 }
 
 void Voxelizer::ProcessRenderList(SDL_GPUCommandBuffer* command_buffer, vec3 clipmap_center, const RenderList& render_list) {
+    if (m_clipmap_size != m_allocated_size) {
+        u32 voxel_count = static_cast<u32>(m_clipmap_size.x * m_clipmap_size.y * m_clipmap_size.z);
+
+        m_accum = CreateGPUBuffer({
+            .usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE,
+            .size  = voxel_count * 10u * static_cast<u32>(sizeof(int))
+        }).value();
+
+        m_clipmap_albedo.Resize(m_clipmap_size.x, m_clipmap_size.y, m_clipmap_size.z);
+        m_clipmap_normal.Resize(m_clipmap_size.x, m_clipmap_size.y, m_clipmap_size.z);
+        m_clipmap_emissive.Resize(m_clipmap_size.x, m_clipmap_size.y, m_clipmap_size.z);
+
+        m_allocated_size = m_clipmap_size;
+    }
+
     u32 voxel_count = static_cast<u32>(m_clipmap_size.x * m_clipmap_size.y * m_clipmap_size.z);
 
     // Clear accumulation
@@ -150,6 +165,7 @@ void Voxelizer::ProcessRenderList(SDL_GPUCommandBuffer* command_buffer, vec3 cli
 void Voxelizer::GenerateImGui() {
     IG_SUBSECTION("VXGI", {
         IGInput("Clipmap size",    m_clipmap_size);
+        m_clipmap_size &= ~ivec3(1); // round each dimension down to even
         IGInput("Voxel size (wu)", m_voxel_world_size);
     });
 }
@@ -168,7 +184,7 @@ void Voxelizer::RenderClipmap(SDL_GPUCommandBuffer* command_buffer, SDL_GPURende
         .voxel_world_size = m_voxel_world_size
     });
 
-    BindGPUFragmentSamplers(render_pass, GPUSamplerBinding{ .texture = m_clipmap_normal.GetUnique(), .sampler = m_clipmap_sampler });
+    BindGPUFragmentSamplers(render_pass, GPUSamplerBinding{ .texture = m_clipmap_albedo.GetUnique(), .sampler = m_clipmap_sampler });
 
     SDL_DrawGPUPrimitives(render_pass, 6, 1, 0, 0);
 }
