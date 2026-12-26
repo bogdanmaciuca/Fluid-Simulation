@@ -152,6 +152,20 @@ Renderer::Renderer(AssetManager& asset_manager, SDL_GPUTextureFormat render_targ
         .dir   = vec3(-3, -3, -3),
         .color = vec3(1,  1,  1),
     };
+
+    // VXGI
+    m_voxel_clipmap = GPUTextureEx::Create({
+        .type                 = SDL_GPU_TEXTURETYPE_3D,
+        .format               = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+        .usage                = SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE,
+        .width                = static_cast<u32>(m_voxel_clipmap_sz.x),
+        .height               = static_cast<u32>(m_voxel_clipmap_sz.y),
+        .layer_count_or_depth = static_cast<u32>(m_voxel_clipmap_sz.z),
+        .num_levels           = 1,
+    }).value();
+
+    m_voxel_clear_pipeline = asset_manager.LoadComputePipeline("shaders/voxel_clear.comp").value();
+    m_voxelize_pipeline    = asset_manager.LoadComputePipeline("shaders/voxelize.comp").value();
 }
 
 void Renderer::ProcessCameraInput(std::function<void(Camera& camera)> process_camera) {
@@ -183,28 +197,33 @@ void Renderer::GenerateImGui() {
         IGInput("Far plane",  m_far, 10.0f, 500.0f);
         IGInput("Near plane", m_near, 1e-5f, 1e-1f);
 
-        const char* preview_label = "Select...";
-        for (const auto& opt : options) {
-            if (opt.value == m_single_texture) {
-                preview_label = opt.label;
-                break;
-            }
-        }
-
-        if (ImGui::BeginCombo("Number", preview_label)) {
-            for (const auto& opt : options) {
-                const bool is_selected = (m_single_texture == opt.value);
-                if (ImGui::Selectable(opt.label, is_selected)) {
-                    m_single_texture = opt.value;
-                }
-                if (is_selected) {
-                    ImGui::SetItemDefaultFocus();
-                }
-            }
-            ImGui::EndCombo();
-        }
+        IG_SUBSECTION("VXGI", {
+            IGInput("Clipmap size",    m_voxel_clipmap_sz);
+            IGInput("Voxel size (wu)", m_voxel_world_size);
+        });
 
         IG_SUBSECTION("Debug", {
+            const char* preview_label = "Select...";
+            for (const auto& opt : options) {
+                if (opt.value == m_single_texture) {
+                    preview_label = opt.label;
+                    break;
+                }
+            }
+
+            if (ImGui::BeginCombo("Solo Texture", preview_label)) {
+                for (const auto& opt : options) {
+                    const bool is_selected = (m_single_texture == opt.value);
+                    if (ImGui::Selectable(opt.label, is_selected)) {
+                        m_single_texture = opt.value;
+                    }
+                    if (is_selected) {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+
             IGSeparator("Grid lines");
             IGInput("Line color",       m_grid_settings.line_color);
             IGInput("Line width",       m_grid_settings.line_width,     0.0f, 5.0f);
@@ -240,14 +259,77 @@ void Renderer::PushRenderList(const RenderList& list) {
 }
 
 void Renderer::RenderFrame(SDL_GPUCommandBuffer* command_buffer, SDL_GPUTexture* texture, u32 width, u32 height) {
-    m_transfer_buffer.Map();
+    m_transfer_buffer.Map(true);
     m_transfer_buffer.StageBuffer(m_lights_ssbo, &m_lights, sizeof(m_lights));
-    m_transfer_buffer.UnmapAndCopy(command_buffer);
+    m_transfer_buffer.UnmapAndCopy(command_buffer, true);
 
     m_depth_texture.Resize(width, height);
 
     m_proj = glm::perspectiveRH_ZO(glm::radians(m_fov), (float)width / height, m_near, m_far);
     m_view = m_camera.GetViewMatrix();
+
+    // VXGI - clear the clipmap, then voxelize all meshes
+    auto* voxel_clear_pass = BeginGPUComputePass(
+        command_buffer,
+        { GPUStorageTextureRWBinding{ .texture = m_voxel_clipmap.GetUnique() } },
+        {}
+    );
+    SDL_BindGPUComputePipeline(voxel_clear_pass, m_voxel_clear_pipeline->Get());
+    struct ClipmapSize {
+        vec3 clipmap_size;
+        f32 _pad0;
+    };
+    m_voxel_clear_pipeline->PushUniform(command_buffer, "ClipmapSize", ClipmapSize{
+        .clipmap_size = m_voxel_clipmap_sz
+    });
+    m_voxel_clear_pipeline->Dispatch(
+        voxel_clear_pass,
+        m_voxel_clipmap_sz.x * m_voxel_clipmap_sz.y * m_voxel_clipmap_sz.z,
+        1, 1
+    );
+    SDL_EndGPUComputePass(voxel_clear_pass);
+
+    auto* voxelize_pass = BeginGPUComputePass(
+        command_buffer,
+        { GPUStorageTextureRWBinding{ .texture = m_voxel_clipmap.GetUnique() } },
+        {}
+    );
+    SDL_BindGPUComputePipeline(voxelize_pass, m_voxelize_pipeline->Get());
+
+    struct VXGIData {
+        vec3 cam_pos;
+        f32 _pad0;
+        vec3 clipmap_size;
+        f32 _pad1;
+        f32 voxel_world_size;
+    };
+    m_voxelize_pipeline->PushUniform(command_buffer, "VXGI", VXGIData{
+        .cam_pos          = m_camera.GetPosition(),
+        .clipmap_size     = m_voxel_clipmap_sz,
+        .voxel_world_size = m_voxel_world_size
+    });
+
+    m_render_list.View({ RCF_VXGI }, [&](const RenderCommand& command) {
+        struct MeshInfo {
+            mat4 transform;
+            u32  triangles_num;
+        };
+        m_voxelize_pipeline->PushUniform(command_buffer, "MeshInfo", MeshInfo{
+            .transform      = command.transform,
+            .triangles_num  = command.indices_num / 3
+        });
+
+        SDL_GPUBuffer* readonly_buffers[2] = {
+            command.index_buffer->get(),
+            command.vertex_buffer->get()
+        };
+        SDL_BindGPUComputeStorageBuffers(voxelize_pass, 0, readonly_buffers, 2);
+
+        m_voxelize_pipeline->Dispatch(voxelize_pass, command.indices_num / 3, 1, 1);
+    });
+
+    SDL_EndGPUComputePass(voxelize_pass);
+
 
     auto render_pass = BeginGPURenderPass(command_buffer, texture, true, m_depth_texture.Get());
 

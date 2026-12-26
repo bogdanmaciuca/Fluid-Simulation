@@ -196,6 +196,10 @@ void IGInput(const char* label, vec3& v, float speed) {
     ImGui::DragFloat3(label, &v.x, speed);
 }
 
+void IGInput(const char* label, ivec3& v, float speed) {
+    ImGui::DragInt3(label, &v.x, speed);
+}
+
 void IGInput(const char* label, color3& v) {
     ImGui::ColorEdit3(label, &v.x);
 }

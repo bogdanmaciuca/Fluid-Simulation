@@ -36,7 +36,7 @@ std::optional<Mesh> Mesh::Create(const std::string& path, const aiScene* scene, 
     }
 
     mesh.vertex_buffer = CreateGPUBuffer({
-        .usage = SDL_GPU_BUFFERUSAGE_VERTEX,
+        .usage = SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
         .size  = (u32)(vertices.size() * sizeof(Vertex))
     }).value();
     SDL_SetGPUBufferName(g_device, mesh.vertex_buffer.get(), (path + "-vertex").c_str());

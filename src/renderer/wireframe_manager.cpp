@@ -29,11 +29,15 @@ std::optional<std::tuple<GPUBuffer&, u32>> WireframeManager::Get(const GPUBuffer
         GPUBuffer line_buffer = std::move(*line_buffer_opt);
         SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(g_device);
         m_compute->PushUniform(command_buffer, "TrianglesNum", tri_indices_num / 3);
-        m_compute->SetBindings({}, std::array{
+
+        auto* compute_pass = BeginGPUComputePass(command_buffer, {}, {
             GPUStorageBufferRWBinding{ .buffer = tri_buffer, .readonly = true },
             GPUStorageBufferRWBinding{ .buffer = line_buffer }
         });
-        m_compute->DispatchAsPass(command_buffer, tri_indices_num / 3, 1, 1);
+        SDL_BindGPUComputePipeline(compute_pass, m_compute->Get());
+        m_compute->Dispatch(compute_pass, tri_indices_num, 1, 1);
+        SDL_EndGPUComputePass(compute_pass);
+
         SDL_SubmitGPUCommandBuffer(command_buffer);
 
         auto& entry = m_buffers[tri_buffer.get()];

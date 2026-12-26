@@ -1,0 +1,28 @@
+#version 450
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(std140, set = 2, binding = 0) uniform ClipmapSize {
+    vec3  clipmap_size;
+    float _pad0;
+};
+
+layout(set = 1, binding = 0, rgba8) writeonly uniform image3D voxels;
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+
+    uint w = uint(clipmap_size.x);
+    uint h = uint(clipmap_size.y);
+    uint wh = w * h;
+
+    if (id >= wh * uint(clipmap_size.z)) return;
+
+    ivec3 coord = ivec3(
+        int(id % w),
+        int((id / w) % h),
+        int(id / wh)
+    );
+
+    imageStore(voxels, coord, vec4(0.0));
+}

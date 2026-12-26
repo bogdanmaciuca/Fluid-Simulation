@@ -65,6 +65,7 @@ constexpr ImGuiDockNodeFlags IG_SUBSECTION_FLAGS =
 void IGSeparator(const char* title);
 void IGInput(const char* label, float& v, float min = 0.0f, float max = 0.0f, float speed = 1.0f);
 void IGInput(const char* label, vec3& v, float speed = 1.0f);
+void IGInput(const char* label, ivec3& v, float speed = 1.0f);
 void IGInput(const char* label, color3& v);
 void IGInput(const char* label, color4& v);
 void IGInput(const char* label, bool& v);

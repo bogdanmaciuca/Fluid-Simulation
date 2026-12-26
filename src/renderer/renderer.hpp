@@ -151,5 +151,12 @@ private:
     };
     Lights           m_lights;
     GPUBuffer        m_lights_ssbo;
+
+    // VXGI
+    GPUTextureEx                    m_voxel_clipmap;
+    AssetRef<GPUComputePipelineEx>  m_voxel_clear_pipeline;
+    AssetRef<GPUComputePipelineEx>  m_voxelize_pipeline;
+    ivec3                           m_voxel_clipmap_sz = vec3(64, 32, 64);
+    float                           m_voxel_world_size = 0.25f;
 };
 

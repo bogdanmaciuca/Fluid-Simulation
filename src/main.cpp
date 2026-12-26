@@ -87,7 +87,7 @@ int main() {
             renderer.SetDirLightDir(0.0f - sun_pos);
 
             RenderList render_list;
-            render_list.Append(model->MakeRenderList(mat4(1.0f), { RCF_MESH }));
+            render_list.Append(model->MakeRenderList(mat4(1.0f), { RCF_MESH, RCF_VXGI }));
             render_list.Append(RenderCommand{
                 .transform = sun_transform,
                 .albedo    = &sun->texture,

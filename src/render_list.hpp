@@ -8,6 +8,7 @@ enum RenderCommandFlag {
     RCF_NORMALS,
     RCF_WIREFRAME, // TODO: Wireframe manager
     RCF_SPRITE,
+    RCF_VXGI,
 
     RCF_COUNT
 };
