@@ -5,7 +5,8 @@
 #include "core/helpers/gpu.hpp"
 #include "core/helpers/imgui.hpp"
 #include "render_list.hpp"
-#include "wireframe_manager.hpp"
+#include "renderer/voxelizer.hpp"
+#include "renderer/wireframe_manager.hpp"
 
 struct Renderer {
     Renderer(AssetManager& asset_manager, SDL_GPUTextureFormat render_target_format);
@@ -153,10 +154,6 @@ private:
     GPUBuffer        m_lights_ssbo;
 
     // VXGI
-    GPUTextureEx                    m_voxel_clipmap;
-    AssetRef<GPUComputePipelineEx>  m_voxel_clear_pipeline;
-    AssetRef<GPUComputePipelineEx>  m_voxelize_pipeline;
-    ivec3                           m_voxel_clipmap_sz = vec3(64, 32, 64);
-    float                           m_voxel_world_size = 0.25f;
+    Voxelizer m_voxelizer;
 };
 

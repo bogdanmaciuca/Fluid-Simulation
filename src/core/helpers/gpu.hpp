@@ -79,12 +79,11 @@ struct GPUStorageTextureRWBinding {
 struct GPUStorageBufferRWBinding {
     const GPUBuffer& buffer;
     bool             cycle = false;
-    bool             readonly = false;
 };
 SDL_GPUComputePass* BeginGPUComputePass(
     SDL_GPUCommandBuffer* command_buffer,
     std::initializer_list<GPUStorageTextureRWBinding> storage_texture_bindings,
-    std::initializer_list<GPUStorageBufferRWBinding> storage_buffer_bindings
+    std::initializer_list<GPUStorageBufferRWBinding> storage_buffer_bindings = {}
 );
 
 enum BlendStateConfig {
@@ -103,6 +102,9 @@ void BindVertexAndIndexBuffers(SDL_GPURenderPass* render_pass, const GPUBuffer& 
 
 void BindGPUVertexStorageBuffers(SDL_GPURenderPass* render_pass, std::initializer_list<const GPUBuffer*> buffers, u32 first = 0);
 void BindGPUFragmentStorageBuffers(SDL_GPURenderPass* render_pass, std::initializer_list<const GPUBuffer*> buffers, u32 first = 0);
+
+void BindGPUComputeStorageBuffers(SDL_GPUComputePass* pass, std::initializer_list<const GPUBuffer*> buffers, u32 first = 0);
+void BindGPUComputeStorageTextures(SDL_GPUComputePass* pass, std::initializer_list<const GPUTexture*> textures, u32 first = 0);
 
 struct GPUSamplerBinding {
     const GPUTexture& texture;

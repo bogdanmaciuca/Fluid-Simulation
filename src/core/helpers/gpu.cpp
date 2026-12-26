@@ -228,50 +228,38 @@ SDL_GPUComputePass* BeginGPUComputePass(
     std::initializer_list<GPUStorageTextureRWBinding> storage_texture_bindings,
     std::initializer_list<GPUStorageBufferRWBinding> storage_buffer_bindings
 ) {
-    std::vector<SDL_GPUStorageTextureReadWriteBinding> sdl_texture_bindings;
-    sdl_texture_bindings.reserve(storage_texture_bindings.size());
-    for (const auto& binding : storage_texture_bindings) {
-        sdl_texture_bindings.push_back(SDL_GPUStorageTextureReadWriteBinding{
-            .texture   = binding.texture.get(),
-            .mip_level = binding.mip_level,
-            .layer     = binding.layer,
-            .cycle     = binding.cycle,
-        });
-    }
-
-    std::vector<SDL_GPUStorageBufferReadWriteBinding> sdl_buffer_bindings;
-    std::vector<SDL_GPUBuffer*> sdl_readonly_buffers;
-    sdl_buffer_bindings.reserve(storage_buffer_bindings.size());
-    sdl_readonly_buffers.reserve(storage_buffer_bindings.size());
-    for (const auto& binding : storage_buffer_bindings) {
-        if (binding.readonly) {
-            sdl_readonly_buffers.push_back(binding.buffer.get());
-        } else {
-            sdl_buffer_bindings.push_back(SDL_GPUStorageBufferReadWriteBinding{
-                .buffer = binding.buffer.get(),
-                .cycle  = binding.cycle,
-            });
+    std::array<SDL_GPUStorageTextureReadWriteBinding, 8> sdl_textures;
+    std::transform(
+        storage_texture_bindings.begin(), storage_texture_bindings.end(), sdl_textures.begin(),
+        [](const GPUStorageTextureRWBinding& binding) {
+            return SDL_GPUStorageTextureReadWriteBinding{
+                .texture   = binding.texture.get(),
+                .mip_level = binding.mip_level,
+                .layer     = binding.layer,
+                .cycle     = binding.cycle
+            };
         }
-    }
-
-    SDL_GPUComputePass* compute_pass = SDL_BeginGPUComputePass(
-        command_buffer,
-        sdl_texture_bindings.data(), static_cast<Uint32>(sdl_texture_bindings.size()),
-        sdl_buffer_bindings.data(),  static_cast<Uint32>(sdl_buffer_bindings.size())
     );
-    if (compute_pass == nullptr) {
-        LogError("Could not begin compute pass: {}", SDL_GetError());
-        return nullptr;
-    }
 
-    if (!sdl_readonly_buffers.empty()) {
-        SDL_BindGPUComputeStorageBuffers(
-            compute_pass, 0,
-            sdl_readonly_buffers.data(), static_cast<Uint32>(sdl_readonly_buffers.size())
-        );
-    }
+    std::array<SDL_GPUStorageBufferReadWriteBinding, 8> sdl_buffers;
+    std::transform(
+        storage_buffer_bindings.begin(), storage_buffer_bindings.end(), sdl_buffers.begin(),
+        [](const GPUStorageBufferRWBinding& binding) {
+            return SDL_GPUStorageBufferReadWriteBinding{
+                .buffer = binding.buffer.get(),
+                .cycle  = binding.cycle
+            };
+        }
+    );
 
-    return compute_pass;
+    SDL_GPUComputePass* pass = SDL_BeginGPUComputePass(
+        command_buffer,
+        sdl_textures.data(), storage_texture_bindings.size(),
+        sdl_buffers.data(), storage_buffer_bindings.size()
+    );
+    assert(pass != nullptr);
+
+    return pass;
 }
 
 SDL_GPURenderPass* BeginGPURenderPass(
@@ -359,6 +347,18 @@ void BindGPUFragmentStorageBuffers(SDL_GPURenderPass* render_pass, std::initiali
     std::array<SDL_GPUBuffer*, 8> sdl_buffers;
     std::transform(buffers.begin(), buffers.end(), sdl_buffers.begin(), [](const GPUBuffer* b) { return b->get(); });
     SDL_BindGPUFragmentStorageBuffers(render_pass, first, sdl_buffers.data(), buffers.size());
+}
+
+void BindGPUComputeStorageBuffers(SDL_GPUComputePass* pass, std::initializer_list<const GPUBuffer*> buffers, u32 first) {
+    std::array<SDL_GPUBuffer*, 8> sdl_buffers;
+    std::transform(buffers.begin(), buffers.end(), sdl_buffers.begin(), [](const GPUBuffer* buffer) { return buffer->get(); });
+    SDL_BindGPUComputeStorageBuffers(pass, first, sdl_buffers.data(), buffers.size());
+}
+
+void BindGPUComputeStorageTextures(SDL_GPUComputePass* pass, std::initializer_list<const GPUTexture*> textures, u32 first) {
+    std::array<SDL_GPUTexture*, 8> sdl_textures;
+    std::transform(textures.begin(), textures.end(), sdl_textures.begin(), [](const GPUTexture* texture) { return texture->get(); });
+    SDL_BindGPUComputeStorageTextures(pass, first, sdl_textures.data(), textures.size());
 }
 
 void BindGPUFragmentSamplers(SDL_GPURenderPass* render_pass, std::span<GPUSamplerBinding> bindings) {

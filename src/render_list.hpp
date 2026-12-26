@@ -58,7 +58,7 @@ struct RenderList {
     }
 
     template<typename F>
-    void View(RenderCommandFlags flags, F&& f) {
+    void View(RenderCommandFlags flags, F&& f) const {
         for (const auto& command : m_commands) {
             if (command.flags.Contains(flags)) {
                 f(command);
