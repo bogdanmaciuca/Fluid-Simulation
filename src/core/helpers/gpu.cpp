@@ -223,6 +223,57 @@ void SubmitGPUCommandBufferAndWait(SDL_GPUCommandBuffer* command_buffer) {
     SDL_ReleaseGPUFence(g_device, fence);
 }
 
+SDL_GPUComputePass* BeginGPUComputePass(
+    SDL_GPUCommandBuffer* command_buffer,
+    std::initializer_list<GPUStorageTextureRWBinding> storage_texture_bindings,
+    std::initializer_list<GPUStorageBufferRWBinding> storage_buffer_bindings
+) {
+    std::vector<SDL_GPUStorageTextureReadWriteBinding> sdl_texture_bindings;
+    sdl_texture_bindings.reserve(storage_texture_bindings.size());
+    for (const auto& binding : storage_texture_bindings) {
+        sdl_texture_bindings.push_back(SDL_GPUStorageTextureReadWriteBinding{
+            .texture   = binding.texture.get(),
+            .mip_level = binding.mip_level,
+            .layer     = binding.layer,
+            .cycle     = binding.cycle,
+        });
+    }
+
+    std::vector<SDL_GPUStorageBufferReadWriteBinding> sdl_buffer_bindings;
+    std::vector<SDL_GPUBuffer*> sdl_readonly_buffers;
+    sdl_buffer_bindings.reserve(storage_buffer_bindings.size());
+    sdl_readonly_buffers.reserve(storage_buffer_bindings.size());
+    for (const auto& binding : storage_buffer_bindings) {
+        if (binding.readonly) {
+            sdl_readonly_buffers.push_back(binding.buffer.get());
+        } else {
+            sdl_buffer_bindings.push_back(SDL_GPUStorageBufferReadWriteBinding{
+                .buffer = binding.buffer.get(),
+                .cycle  = binding.cycle,
+            });
+        }
+    }
+
+    SDL_GPUComputePass* compute_pass = SDL_BeginGPUComputePass(
+        command_buffer,
+        sdl_texture_bindings.data(), static_cast<Uint32>(sdl_texture_bindings.size()),
+        sdl_buffer_bindings.data(),  static_cast<Uint32>(sdl_buffer_bindings.size())
+    );
+    if (compute_pass == nullptr) {
+        LogError("Could not begin compute pass: {}", SDL_GetError());
+        return nullptr;
+    }
+
+    if (!sdl_readonly_buffers.empty()) {
+        SDL_BindGPUComputeStorageBuffers(
+            compute_pass, 0,
+            sdl_readonly_buffers.data(), static_cast<Uint32>(sdl_readonly_buffers.size())
+        );
+    }
+
+    return compute_pass;
+}
+
 SDL_GPURenderPass* BeginGPURenderPass(
     SDL_GPUCommandBuffer* command_buffer,
     SDL_GPUTexture* texture,
@@ -399,78 +450,8 @@ bool GPUComputePipelineEx::Recreate(const std::string& shader_source) {
     return true;
 }
 
-void GPUComputePipelineEx::SetBindings(
-    std::span<const GPUStorageTextureRWBinding> textures,
-    std::span<const GPUStorageBufferRWBinding> buffers) {
-    m_texture_bindings.clear();
-    for (const auto& texture : textures) {
-        m_texture_bindings.push_back(texture);
-    }
-    m_buffer_bindings.clear();
-    for (const auto& buffer : buffers) {
-        m_buffer_bindings.push_back(buffer);
-    }
-}
-
 void GPUComputePipelineEx::SetDefines(ShaderDefineVector defines) {
     m_defines = std::move(defines);
-}
-
-void GPUComputePipelineEx::DispatchAsPass(
-    SDL_GPUCommandBuffer* command_buffer,
-    u32 work_x, u32 work_y, u32 work_z
-) const {
-    if (!IsValid()) {
-        LogError("Cannot dispatch compute pass: pipeline is null");
-        return;
-    }
-
-    std::vector<SDL_GPUStorageTextureReadWriteBinding> sdl_texture_bindings;
-    sdl_texture_bindings.reserve(m_texture_bindings.size());
-    for (const auto& binding : m_texture_bindings) {
-        sdl_texture_bindings.push_back(SDL_GPUStorageTextureReadWriteBinding{
-            .texture   = binding.texture.get(),
-            .mip_level = binding.mip_level,
-            .layer     = binding.layer,
-            .cycle     = binding.cycle,
-        });
-    }
-
-    std::vector<SDL_GPUStorageBufferReadWriteBinding> sdl_buffer_bindings;
-    std::vector<SDL_GPUBuffer*> sdl_readonly_buffers;
-    sdl_buffer_bindings.reserve(m_buffer_bindings.size());
-    sdl_readonly_buffers.reserve(m_buffer_bindings.size());
-    for (const auto& binding : m_buffer_bindings) {
-        if (binding.readonly) {
-            sdl_readonly_buffers.push_back(binding.buffer.get());
-        }
-        else {
-            sdl_buffer_bindings.push_back(SDL_GPUStorageBufferReadWriteBinding{
-                .buffer = binding.buffer.get(),
-                .cycle  = binding.cycle,
-            });
-        }
-    }
-
-    SDL_GPUComputePass* compute_pass = SDL_BeginGPUComputePass(
-        command_buffer,
-        sdl_texture_bindings.data(), static_cast<Uint32>(sdl_texture_bindings.size()),
-        sdl_buffer_bindings.data(), static_cast<Uint32>(sdl_buffer_bindings.size())
-    );
-    SDL_BindGPUComputePipeline(compute_pass, Get());
-    if (!sdl_readonly_buffers.empty()) {
-        SDL_BindGPUComputeStorageBuffers(
-            compute_pass, 0,
-            sdl_readonly_buffers.data(), static_cast<Uint32>(sdl_readonly_buffers.size())
-        );
-    }
-
-    u32 groupcount_x = (work_x + m_thread_count_x - 1) / m_thread_count_x;
-    u32 groupcount_y = (work_y + m_thread_count_y - 1) / m_thread_count_y;
-    u32 groupcount_z = (work_z + m_thread_count_z - 1) / m_thread_count_z;
-    SDL_DispatchGPUCompute(compute_pass, groupcount_x, groupcount_y, groupcount_z);
-
-    SDL_EndGPUComputePass(compute_pass);
 }
 
 void GPUComputePipelineEx::PushUniform(
@@ -486,6 +467,14 @@ void GPUComputePipelineEx::PushUniform(
     }
     SDL_PushGPUComputeUniformData(command_buffer, it->second, ptr, static_cast<Uint32>(size));
 }
+
+void GPUComputePipelineEx::Dispatch(SDL_GPUComputePass* pass, int work_x, int work_y, int work_z) {
+    u32 groupcount_x = (work_x + m_thread_count_x - 1) / m_thread_count_x;
+    u32 groupcount_y = (work_y + m_thread_count_y - 1) / m_thread_count_y;
+    u32 groupcount_z = (work_z + m_thread_count_z - 1) / m_thread_count_z;
+    SDL_DispatchGPUCompute(pass, groupcount_x, groupcount_y, groupcount_z);
+}
+
 
 std::optional<GPUGraphicsPipelineEx> GPUGraphicsPipelineEx::Create(
     const std::string& shader_source,

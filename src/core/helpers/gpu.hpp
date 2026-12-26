@@ -70,6 +70,23 @@ SDL_GPURenderPass* BeginGPURenderPass(
     SDL_GPUTexture* depth_texture = nullptr
 );
 
+struct GPUStorageTextureRWBinding {
+    GPUTexture& texture;
+    u32  mip_level = 0;
+    u32  layer     = 0;
+    bool cycle     = false;
+};
+struct GPUStorageBufferRWBinding {
+    const GPUBuffer& buffer;
+    bool             cycle = false;
+    bool             readonly = false;
+};
+SDL_GPUComputePass* BeginGPUComputePass(
+    SDL_GPUCommandBuffer* command_buffer,
+    std::initializer_list<GPUStorageTextureRWBinding> storage_texture_bindings,
+    std::initializer_list<GPUStorageBufferRWBinding> storage_buffer_bindings
+);
+
 enum BlendStateConfig {
     BSC_NONE,
     BSC_ORDERED_TRANSPARENCY
@@ -125,35 +142,6 @@ protected:
     T m_res;
 };
 
-// struct GPUBufferVertex : GPUResourceEx<GPUBuffer> {
-//     static std::optional<GPUBufferVertex> Create(u32 size, u32 flags = 0);
-//     void SetCount(u32 count) { m_count = count; }
-//     u32 GetCount() const { return m_count; }
-// private:
-//     u32 m_count;
-// };
-//
-// struct GPUBufferIndex : GPUResourceEx<GPUBuffer> {
-//     static std::optional<GPUBufferIndex> Create(u32 size, u32 flags = 0);
-//     void SetCount(u32 count) { m_count = count; }
-//     u32 GetCount() const { return m_count; }
-// private:
-//     u32 m_count;
-// };
-
-struct GPUStorageTextureRWBinding {
-    GPUTexture& texture;
-    u32  mip_level = 0;
-    u32  layer     = 0;
-    bool cycle     = false;
-};
-
-struct GPUStorageBufferRWBinding {
-    const GPUBuffer& buffer;
-    bool             cycle = false;
-    bool             readonly = false;
-};
-
 struct GPUComputePipelineEx : GPUResourceEx<GPUComputePipeline> {
     static std::optional<GPUComputePipelineEx> Create(
         const std::string& shader_source,
@@ -161,22 +149,21 @@ struct GPUComputePipelineEx : GPUResourceEx<GPUComputePipeline> {
     );
 
     bool Recreate(const std::string& shader_source);
-    void SetBindings(
-        std::span<const GPUStorageTextureRWBinding> textures,
-        std::span<const GPUStorageBufferRWBinding> buffers);
     void SetDefines(ShaderDefineVector defines);
-    void DispatchAsPass(SDL_GPUCommandBuffer* command_buffer, u32 work_x, u32 work_y, u32 work_z) const;
 
     void PushUniform(SDL_GPUCommandBuffer* command_buffer, const std::string& name, const void* ptr, size_t size) const;
     template<typename T>
     void PushUniform(SDL_GPUCommandBuffer* command_buffer, const std::string& name, const T& value) const {
         PushUniform(command_buffer, name, &value, sizeof(T));
     }
+
+    void Dispatch(SDL_GPUComputePass* pass, int work_x, int work_y, int work_z);
+
+    u32 GetThreadCountX() const { return m_thread_count_x; }
+    u32 GetThreadCountY() const { return m_thread_count_y; }
+    u32 GetThreadCountZ() const { return m_thread_count_z; }
 private:
     std::flat_map<std::string, u32> uniform_bindings;
-
-    std::vector<GPUStorageTextureRWBinding> m_texture_bindings;
-    std::vector<GPUStorageBufferRWBinding>  m_buffer_bindings;
 
     ShaderDefineVector m_defines;
 
