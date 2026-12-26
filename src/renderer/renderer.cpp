@@ -154,7 +154,7 @@ Renderer::Renderer(AssetManager& asset_manager, SDL_GPUTextureFormat render_targ
     };
 
     // VXGI
-    m_voxelizer = Voxelizer::Create(asset_manager).value();
+    m_voxelizer = Voxelizer::Create(asset_manager, render_target_format, m_depth_texture.GetFormat()).value();
 }
 
 void Renderer::ProcessCameraInput(std::function<void(Camera& camera)> process_camera) {
@@ -303,6 +303,14 @@ void Renderer::RenderFrame(SDL_GPUCommandBuffer* command_buffer, SDL_GPUTexture*
         else {
             SDL_DrawGPUIndexedPrimitives(render_pass, command.indices_num, 1, 0, 0, 0);
         }
+    });
+
+    // Voxel clipmap (raymarch visualization)
+    m_voxelizer.RenderClipmap(command_buffer, render_pass, ClipmapCamera{
+        .inv_view_proj = glm::inverse(m_proj * m_view),
+        .view_proj     = m_proj * m_view,
+        .camera_pos    = m_camera.GetPosition(),
+        .resolution    = vec2(width, height)
     });
 
     // Mesh normals

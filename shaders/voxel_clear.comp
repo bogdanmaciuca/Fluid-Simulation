@@ -7,7 +7,9 @@ layout(std140, set = 2, binding = 0) uniform ClipmapSize {
     float _pad0;
 };
 
-layout(set = 1, binding = 0, rgba8) writeonly uniform image3D voxels;
+layout(std430, set = 1, binding = 0) writeonly buffer Accum {
+    int data[];
+};
 
 void main() {
     uint id = gl_GlobalInvocationID.x;
@@ -18,11 +20,16 @@ void main() {
 
     if (id >= wh * uint(clipmap_size.z)) return;
 
-    ivec3 coord = ivec3(
-        int(id % w),
-        int((id / w) % h),
-        int(id / wh)
-    );
+    uint base = id * 10u;
 
-    imageStore(voxels, coord, vec4(0.0));
+    data[base + 0u] = 0;
+    data[base + 1u] = 0;
+    data[base + 2u] = 0;
+    data[base + 3u] = 0;
+    data[base + 4u] = 0;
+    data[base + 5u] = 0;
+    data[base + 6u] = 0;
+    data[base + 7u] = 0;
+    data[base + 8u] = 0;
+    data[base + 9u] = 0;
 }

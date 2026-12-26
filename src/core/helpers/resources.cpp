@@ -14,16 +14,9 @@ GPUContext::GPUContext(const std::string& title, int width, int height) {
     }
 
     // GPU device
-    // std::array device_extensions = {
-    // };
-    // SDL_GPUVulkanOptions vulkan_options = {
-    //     .device_extension_count = device_extensions.size(),
-    //     .device_extension_names = device_extensions.data(),
-    // };
     SDL_PropertiesID device_properties = SDL_CreateProperties();
     SDL_SetBooleanProperty(device_properties, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, GPH_DEBUG);
     SDL_SetBooleanProperty(device_properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
-    // SDL_SetPointerProperty(device_properties, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER, &vulkan_options);
     g_device = SDL_CreateGPUDeviceWithProperties(device_properties);
     if (g_device == nullptr) {
         LogError("Could not create GPU device: {}. Exitting.", SDL_GetError());

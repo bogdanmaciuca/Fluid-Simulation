@@ -1,0 +1,73 @@
+#version 450
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(std140, set = 2, binding = 0) uniform ClipmapSize {
+    vec3  clipmap_size;
+    float _pad0;
+};
+
+// Accumulation (read-only)
+layout(std430, set = 0, binding = 0) readonly buffer Accum {
+    int data[];
+};
+
+// Final clipmap textures (write-only)
+layout(rgba8, set = 1, binding = 0) writeonly uniform image3D out_albedo;
+layout(rgba8, set = 1, binding = 1) writeonly uniform image3D out_normal;
+layout(rgba8, set = 1, binding = 2) writeonly uniform image3D out_emissive;
+
+const int SCALE = 65536;
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+
+    uint w = uint(clipmap_size.x);
+    uint h = uint(clipmap_size.y);
+    uint wh = w * h;
+
+    if (id >= wh * uint(clipmap_size.z)) return;
+
+    ivec3 cell = ivec3(
+        int(id % w),
+        int((id / w) % h),
+        int(id / wh)
+    );
+
+    uint base = id * 10u;
+
+    int count = data[base + 9u];
+
+    if (count == 0) {
+        imageStore(out_albedo,   cell, vec4(0.0));
+        imageStore(out_normal,   cell, vec4(0.0));
+        imageStore(out_emissive, cell, vec4(0.0));
+        return;
+    }
+
+    vec3 normal_sum = vec3(
+        float(data[base + 0u]),
+        float(data[base + 1u]),
+        float(data[base + 2u])
+    ) / float(SCALE);
+
+    float inv_count = 1.0 / float(count);
+
+    vec3 albedo = vec3(
+        float(data[base + 3u]),
+        float(data[base + 4u]),
+        float(data[base + 5u])
+    ) * (inv_count / float(SCALE));
+
+    vec3 emissive = vec3(
+        float(data[base + 6u]),
+        float(data[base + 7u]),
+        float(data[base + 8u])
+    ) * (inv_count / float(SCALE));
+
+    vec3 n = (length(normal_sum) > 1e-6) ? normalize(normal_sum) : vec3(0.0, 0.0, 1.0);
+
+    imageStore(out_albedo,   cell, vec4(albedo, 1.0));
+    imageStore(out_normal,   cell, vec4(n * 0.5 + 0.5, 1.0));
+    imageStore(out_emissive, cell, vec4(emissive, 1.0));
+}
