@@ -8,7 +8,7 @@
 #include "voxels/brick.hpp"
 
 int main() {
-    GPUContext context("Voxelino", 1200, 800);
+    GPUContext context("Fluid Simulation", 1200, 800);
     ImGuiHelper imgui;
 
     const bool* keys = SDL_GetKeyboardState(nullptr);
