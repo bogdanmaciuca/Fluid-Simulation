@@ -36,8 +36,8 @@ struct RenderCommand {
 
     u32 GetTexturesMask() const {
         return 0 |
-        albedo.has_value()            * (1 << 0) |
-        normals.has_value()           * (1 << 1) |
+        albedo.has_value()             * (1 << 0) |
+        normals.has_value()            * (1 << 1) |
         metallic_roughness.has_value() * (1 << 2);
 
     }

@@ -1,3 +1,3 @@
 mkdir -p build
-cmake --build build -j $(nproc) && build/Graphique
+cmake --build build -j $(nproc) && build/Fluid-Simulation
 
