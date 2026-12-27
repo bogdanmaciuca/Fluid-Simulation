@@ -12,7 +12,7 @@ enum RenderCommandFlag {
 
     RCF_COUNT
 };
-using RenderCommandFlags = BitSet<RenderCommandFlag, RCF_COUNT>;
+using RenderCommandFlags = BitSet<RenderCommandFlag>;
 
 struct RenderCommand {
     mat4               transform    = mat4(1.0f);
